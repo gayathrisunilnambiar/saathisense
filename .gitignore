@@ -1,0 +1,41 @@
+# Secrets
+google-services.json
+*.keystore
+.env
+backend/.env
+firebase-service-account.json
+
+# Android
+.gradle/
+build/
+*.apk
+*.aab
+local.properties
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+*.jks
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+venv/
+.venv/
+*.egg-info/
+dist/
+.pytest_cache/
+
+# Research data (never commit pilot user data)
+research/data/
+research/*.csv
+research/*.xlsx
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Node (if any tooling)
+node_modules/

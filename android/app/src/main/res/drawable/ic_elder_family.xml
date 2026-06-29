@@ -1,0 +1,97 @@
+<!-- Simple warm line art: elder and family member side by side -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="240dp"
+    android:height="200dp"
+    android:viewportWidth="240"
+    android:viewportHeight="200">
+
+    <!-- Elder — left figure -->
+    <!-- Head -->
+    <path
+        android:pathData="M60,30 A18,18 0 1,1 60.001,30Z"
+        android:strokeColor="#D8F3DC"
+        android:strokeWidth="4"
+        android:fillColor="#00000000" />
+    <!-- Body -->
+    <path
+        android:pathData="M60,66 L60,120"
+        android:strokeColor="#D8F3DC"
+        android:strokeWidth="5"
+        android:strokeLineCap="round" />
+    <!-- Left arm (with walking stick) -->
+    <path
+        android:pathData="M60,75 L40,100 L38,130"
+        android:strokeColor="#D8F3DC"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- Right arm extended to family member -->
+    <path
+        android:pathData="M60,75 L90,90"
+        android:strokeColor="#D8F3DC"
+        android:strokeWidth="4"
+        android:strokeLineCap="round" />
+    <!-- Left leg -->
+    <path
+        android:pathData="M60,120 L45,155"
+        android:strokeColor="#D8F3DC"
+        android:strokeWidth="5"
+        android:strokeLineCap="round" />
+    <!-- Right leg -->
+    <path
+        android:pathData="M60,120 L72,155"
+        android:strokeColor="#D8F3DC"
+        android:strokeWidth="5"
+        android:strokeLineCap="round" />
+
+    <!-- Family member — right figure (taller, younger stance) -->
+    <!-- Head -->
+    <path
+        android:pathData="M155,24 A20,20 0 1,1 155.001,24Z"
+        android:strokeColor="#D8F3DC"
+        android:strokeWidth="4"
+        android:fillColor="#00000000" />
+    <!-- Body -->
+    <path
+        android:pathData="M155,62 L155,125"
+        android:strokeColor="#D8F3DC"
+        android:strokeWidth="5"
+        android:strokeLineCap="round" />
+    <!-- Left arm extending back to elder -->
+    <path
+        android:pathData="M155,78 L120,92"
+        android:strokeColor="#D8F3DC"
+        android:strokeWidth="4"
+        android:strokeLineCap="round" />
+    <!-- Right arm natural -->
+    <path
+        android:pathData="M155,78 L178,100"
+        android:strokeColor="#D8F3DC"
+        android:strokeWidth="4"
+        android:strokeLineCap="round" />
+    <!-- Left leg -->
+    <path
+        android:pathData="M155,125 L140,160"
+        android:strokeColor="#D8F3DC"
+        android:strokeWidth="5"
+        android:strokeLineCap="round" />
+    <!-- Right leg -->
+    <path
+        android:pathData="M155,125 L168,160"
+        android:strokeColor="#D8F3DC"
+        android:strokeWidth="5"
+        android:strokeLineCap="round" />
+
+    <!-- Heart between them -->
+    <path
+        android:pathData="M107,65 C107,60 100,55 100,62 C100,55 93,60 93,65 C93,70 100,77 100,77 C100,77 107,70 107,65Z"
+        android:fillColor="#95D5B2"
+        android:strokeColor="#00000000" />
+
+    <!-- Ground line -->
+    <path
+        android:pathData="M20,168 L220,168"
+        android:strokeColor="#D8F3DC"
+        android:strokeWidth="3"
+        android:strokeLineCap="round" />
+</vector>
