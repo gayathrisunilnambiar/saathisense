@@ -310,7 +310,3 @@ alerts/{alertId}
 research/{participantId}
   gds15/{week}: full GDS-15 responses + total_score
 ```
-
----
-
-*SaathiSense — built by Gayathri Sunil Nambiar, RVCE Bengaluru, 2025–26*
