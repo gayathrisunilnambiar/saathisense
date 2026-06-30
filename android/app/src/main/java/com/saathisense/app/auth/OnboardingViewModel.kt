@@ -2,15 +2,19 @@ package com.saathisense.app.auth
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
+import com.saathisense.app.core.FcmTokenRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
-import java.util.Locale
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import javax.inject.Inject
 
 data class ElderProfile(
@@ -36,8 +40,8 @@ sealed class OnboardingUiState {
 
 @HiltViewModel
 class OnboardingViewModel @Inject constructor(
-    private val auth: FirebaseAuth,
-    private val firestore: FirebaseFirestore
+    private val supabase: SupabaseClient,
+    private val fcmTokenRepository: FcmTokenRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<OnboardingUiState>(OnboardingUiState.Idle)
@@ -47,11 +51,20 @@ class OnboardingViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.value = OnboardingUiState.Loading
             try {
-                val result = auth.createUserWithEmailAndPassword(email, password).await()
-                val uid = result.user?.uid ?: throw Exception("No UID returned")
-                firestore.collection("users").document(uid).set(
-                    mapOf("role" to "FAMILY", "email" to email, "createdAt" to System.currentTimeMillis())
-                ).await()
+                supabase.auth.signUpWith(Email) {
+                    this.email = email
+                    this.password = password
+                }
+                val uid = supabase.auth.currentUserOrNull()?.id
+                    ?: throw Exception("No user ID returned after sign-up")
+
+                supabase.from("users").insert(buildJsonObject {
+                    put("id", uid)
+                    put("role", "FAMILY")
+                    put("name", email.substringBefore("@"))
+                })
+
+                fcmTokenRepository.flushPendingToken()
                 _uiState.value = OnboardingUiState.Step2(uid)
             } catch (e: Exception) {
                 _uiState.value = OnboardingUiState.Error(e.message ?: "Account creation failed")
@@ -64,26 +77,33 @@ class OnboardingViewModel @Inject constructor(
             _uiState.value = OnboardingUiState.Loading
             try {
                 val code = generateJoinCode()
-                val profileMap = mapOf(
-                    "name" to profile.name,
-                    "age" to profile.age,
-                    "languages" to profile.languages,
-                    "neighbourhood" to profile.neighbourhood,
-                    "interests" to profile.interests,
-                    "mobilityLevel" to profile.mobilityLevel,
-                    "preferredWakeHour" to profile.preferredWakeHour,
-                    "preferredWakeMinute" to profile.preferredWakeMinute,
-                    "phone" to profile.phone
-                )
-                firestore.collection("family_links").document(code).set(
-                    mapOf(
-                        "familyUid" to familyUid,
-                        "elderName" to profile.name,
-                        "elderProfile" to profileMap,
-                        "createdAt" to System.currentTimeMillis(),
-                        "used" to false
-                    )
-                ).await()
+                val profileJson = buildJsonObject {
+                    put("name", profile.name)
+                    put("age", profile.age)
+                    putJsonArray("languages") { profile.languages.forEach { add(it) } }
+                    put("neighbourhood", profile.neighbourhood)
+                    putJsonArray("interests") { profile.interests.forEach { add(it) } }
+                    put("mobilityLevel", profile.mobilityLevel)
+                    put("preferredWakeHour", profile.preferredWakeHour)
+                    put("preferredWakeMinute", profile.preferredWakeMinute)
+                    put("phone", profile.phone)
+                }
+
+                supabase.from("family_links").insert(buildJsonObject {
+                    put("code", code)
+                    put("family_id", familyUid)
+                    put("elder_name", profile.name)
+                    put("elder_profile", profileJson)
+                    put("used", false)
+                })
+
+                // Update the family user's name to the name they provided.
+                supabase.from("users").update(buildJsonObject {
+                    put("name", profile.name.ifEmpty { "Family" })
+                }) {
+                    filter { eq("id", familyUid) }
+                }
+
                 _uiState.value = OnboardingUiState.Step3(code, profile.name)
             } catch (e: Exception) {
                 _uiState.value = OnboardingUiState.Error(e.message ?: "Registration failed")

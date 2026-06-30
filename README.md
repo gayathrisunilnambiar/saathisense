@@ -205,6 +205,213 @@ gcloud run deploy saathisense \
 
 ---
 
+## Running the system
+
+### Local development (backend + Android emulator)
+
+This is the recommended flow for development and demos. You run the backend on your laptop and point the Android app at it over your local network.
+
+**Step 1 — start the backend**
+
+```bash
+cd backend
+source venv/bin/activate          # Windows: venv\Scripts\activate
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+`--host 0.0.0.0` makes the server reachable from Android devices on the same Wi-Fi network, not just localhost.
+
+Verify it is running:
+
+```bash
+curl http://localhost:8000/health
+# {"status":"ok","service":"saathisense"}
+```
+
+**Step 2 — find your machine's local IP**
+
+```bash
+# macOS / Linux
+ipconfig getifaddr en0          # or: hostname -I
+
+# Windows
+ipconfig | findstr "IPv4"
+```
+
+Example: `192.168.1.42`
+
+**Step 3 — configure the Android app to point at your backend**
+
+Edit `android/local.properties`:
+
+```
+BACKEND_BASE_URL=http://192.168.1.42:8000
+```
+
+If testing on an emulator (not a physical device), use the emulator's alias for your host machine instead:
+
+```
+BACKEND_BASE_URL=http://10.0.2.2:8000
+```
+
+**Step 4 — build and install the app**
+
+```bash
+cd android
+./gradlew installDebug
+```
+
+Or press **Run ▶** in Android Studio.
+
+---
+
+### End-to-end flow walkthrough
+
+Follow this sequence to verify the full system works from onboarding through to an alert.
+
+#### A. Family onboarding (on the family member's device)
+
+1. Open the app → tap **Get Started**
+2. Enter an email and password → **Continue**
+3. Fill in the elder's name, age, phone number, interests → **Continue →**
+4. Note the **6-digit join code** shown on screen (e.g. `483 921`)
+
+#### B. Elder join (on the elder's device or a second emulator)
+
+1. Open the app → tap **I'm the elderly person — join with a code**
+2. Enter the 6-digit code → **Join**
+3. You are now on the elder home screen — the single emoji check-in card
+
+#### C. Grant permissions (on the elder's device)
+
+UsageStats permission cannot be requested programmatically. Grant it manually:
+
+1. Go to **Settings → Apps → Special app access → Usage access**
+2. Find **SaathiSense** and toggle it on
+
+Call log and notification permissions are requested through the app's permission setup screen during onboarding.
+
+#### D. Record a check-in
+
+Either:
+- Tap an emoji on the elder home screen, **or**
+- Wait for the 8:30 AM notification and tap one of the emoji action buttons directly from the notification shade without opening the app
+
+#### E. Trigger a sensing job manually (for testing)
+
+WorkManager runs the sensing job at 11 PM automatically. To trigger it immediately during testing:
+
+```bash
+# Using ADB (Android Debug Bridge)
+adb shell am broadcast \
+  -a androidx.work.diagnostics.REQUEST_DIAGNOSTICS \
+  -p com.saathisense.app
+```
+
+Or in Android Studio: **View → Tool Windows → App Inspection → WorkManager** → select `SensingWorker` → **Run now**.
+
+#### F. Verify signals reached the backend
+
+```bash
+# Firestore: check the signal was stored
+# In Firebase Console → Firestore → elders/{elderUid}/signals/{today's date}
+
+# Or query via the API (replace TOKEN with a Firebase ID token):
+curl -H "Authorization: Bearer TOKEN" \
+     http://localhost:8000/api/scores/{elderUid}
+```
+
+#### G. Trigger the ML pipeline manually (before 21 days of data)
+
+The pipeline runs automatically when ≥21 days of signals exist. During development, lower the threshold temporarily in `backend/.env`:
+
+```
+BASELINE_WINDOW_DAYS=3
+```
+
+Then restart the backend and upload a batch. The wellness score and any alerts will be written to Firestore and the family dashboard will update in real time.
+
+---
+
+### Running tests
+
+**Backend unit tests** (no Firebase connection needed):
+
+```bash
+cd backend
+pytest tests/ -v
+```
+
+Expected output: 8 tests passing covering baseline computation, anomaly detection, conformal coverage, and alert tier logic.
+
+**Android unit tests:**
+
+```bash
+cd android
+./gradlew test
+```
+
+**Android instrumented tests** (requires a connected device or emulator):
+
+```bash
+cd android
+./gradlew connectedAndroidTest
+```
+
+---
+
+### Running with Docker
+
+```bash
+cd backend
+
+# Build the image
+docker build -t saathisense-backend .
+
+# Run (mount your service account and .env)
+docker run -p 8000:8080 \
+  -v $(pwd)/firebase-service-account.json:/app/firebase-service-account.json \
+  --env-file .env \
+  saathisense-backend
+```
+
+Health check: `curl http://localhost:8000/health`
+
+---
+
+### Checking the WATI webhook locally
+
+The WATI webhook (`POST /webhook/wati`) needs to be reachable from the internet for WhatsApp replies to arrive. During development, expose your local server with ngrok:
+
+```bash
+ngrok http 8000
+# Forwarding: https://abc123.ngrok.io → http://localhost:8000
+```
+
+In your WATI dashboard, set the webhook URL to:
+
+```
+https://abc123.ngrok.io/webhook/wati
+```
+
+To simulate an incoming GDS reply without WhatsApp, POST directly:
+
+```bash
+curl -X POST http://localhost:8000/webhook/wati \
+  -H "Content-Type: application/json" \
+  -d '{
+    "interactive": {
+      "button_reply": {
+        "id": "gds_1_yes_ELDER_UID_HERE"
+      }
+    }
+  }'
+```
+
+Replace `ELDER_UID_HERE` with the elder's Firebase UID from Firestore.
+
+---
+
 ## Permissions (Android)
 
 | Permission | Purpose | Required? |

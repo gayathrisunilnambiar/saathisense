@@ -3,14 +3,14 @@ package com.saathisense.app.core
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import com.google.firebase.auth.FirebaseAuth
 import com.saathisense.app.elder.scheduleCheckInAlarmIfElder
 import com.saathisense.app.sensing.SensingWorker
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
-        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        // Use the Supabase singleton to check if a user is signed in before re-scheduling jobs.
+        val uid = supabase.auth.currentUserOrNull()?.id ?: return
         SensingWorker.scheduleDailyJob(context)
         scheduleCheckInAlarmIfElder(context)
     }

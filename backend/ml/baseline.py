@@ -22,16 +22,17 @@ class UserBaseline:
         self.elder_uid = elder_uid
         self.signals: list[dict] = []
 
-    def load_from_firestore(self, db) -> None:
-        docs = (
-            db.collection("elders")
-            .document(self.elder_uid)
-            .collection("signals")
-            .order_by("date")
+    def load_from_supabase(self, db) -> None:
+        resp = (
+            db.table("daily_signals")
+            .select("date,mood_score,gds3_score,entertainment_min,social_min,"
+                    "total_screen_min,call_count,call_duration_min,first_unlock_hour")
+            .eq("elder_id", self.elder_uid)
+            .order("date")
             .limit(60)
-            .stream()
+            .execute()
         )
-        self.signals = [doc.to_dict() for doc in docs]
+        self.signals = resp.data
 
     def compute_baseline(self, window: int = 21) -> dict:
         """Rolling mean + std over the baseline window, excluding sentinel -1 values."""

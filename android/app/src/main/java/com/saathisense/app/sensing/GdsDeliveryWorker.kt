@@ -3,11 +3,12 @@ package com.saathisense.app.sensing
 import android.content.Context
 import androidx.hilt.work.HiltWorker
 import androidx.work.*
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
+import com.saathisense.app.data.supabase.ElderPhoneRow
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
-import kotlinx.coroutines.tasks.await
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.postgrest.from
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -27,24 +28,19 @@ private val GDS3_QUESTIONS = listOf(
 class GdsDeliveryWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted params: WorkerParameters,
-    private val auth: FirebaseAuth,
-    private val firestore: FirebaseFirestore
+    private val supabase: SupabaseClient
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val uid = auth.currentUser?.uid ?: return Result.failure()
+        val uid = supabase.auth.currentUserOrNull()?.id ?: return Result.failure()
 
-        val profile = try {
-            firestore.collection("users").document(uid)
-                .collection("profile").document("main").get().await()
-        } catch (e: Exception) {
-            // Profile might be nested differently
-            firestore.collection("users").document(uid).get().await()
-        }
-
-        val phone = (profile.get("profile") as? Map<*, *>)?.get("phone") as? String
-            ?: profile.getString("phone")
-            ?: return Result.failure()
+        val rows = supabase.from("elder_profiles")
+            .select {
+                filter { eq("elder_id", uid) }
+                limit(1)
+            }
+            .decodeList<ElderPhoneRow>()
+        val phone = rows.firstOrNull()?.whatsappPhone ?: return Result.failure()
 
         val watiToken = inputData.getString("wati_token") ?: return Result.failure()
         val watiPhoneId = inputData.getString("wati_phone_id") ?: return Result.failure()

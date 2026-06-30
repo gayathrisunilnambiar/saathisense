@@ -52,24 +52,13 @@ fun DailySignal.toDto() = SignalDto(
     firstUnlockHour = firstUnlockHour
 )
 
+// Auth header is added automatically by the OkHttpClient interceptor in AppModule.
 interface SaathiSenseApi {
     @POST("api/signals/batch")
-    suspend fun uploadSignals(
-        @Header("Authorization") bearerToken: String,
-        @Body request: SignalBatchRequest
-    )
+    suspend fun uploadSignals(@Body request: SignalBatchRequest)
 
     @GET("api/scores/{elderUid}")
-    suspend fun getScores(
-        @Header("Authorization") bearerToken: String,
-        @Path("elderUid") elderUid: String
-    ): List<WellnessScoreDto>
-
-    @GET("api/alerts/{elderUid}")
-    suspend fun getAlerts(
-        @Header("Authorization") bearerToken: String,
-        @Path("elderUid") elderUid: String
-    ): List<AlertDto>
+    suspend fun getScores(@Path("elderUid") elderUid: String): List<WellnessScoreDto>
 
     @GET("health")
     suspend fun healthCheck()

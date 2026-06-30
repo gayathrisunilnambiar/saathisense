@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Header, HTTPException, BackgroundTasks
 from ..models.signal import SignalBatchRequest
-from ..core.firebase import get_db, verify_firebase_token
+from ..core.supabase import get_db, verify_token
 from ..core.config import get_settings
 import logging
 
@@ -14,10 +14,7 @@ async def upload_signals(
     background_tasks: BackgroundTasks,
     authorization: str = Header(...)
 ):
-    try:
-        uid = verify_firebase_token(authorization)
-    except Exception:
-        raise HTTPException(status_code=401, detail="Invalid token")
+    uid = verify_token(authorization)  # raises 401 on failure
 
     db = get_db()
     settings = get_settings()
@@ -27,19 +24,31 @@ async def upload_signals(
         if signal.elder_uid != uid:
             raise HTTPException(status_code=403, detail="Cannot upload signals for another user")
 
-        signal_dict = signal.model_dump()
-        db.collection("elders").document(signal.elder_uid) \
-            .collection("signals").document(signal.date) \
-            .set(signal_dict)
+        db.table("daily_signals").upsert(
+            {
+                "elder_id": signal.elder_uid,
+                "date": signal.date,
+                "mood_score": signal.mood_score,
+                "gds3_score": signal.gds3_score,
+                "entertainment_min": signal.entertainment_min,
+                "social_min": signal.social_min,
+                "total_screen_min": signal.total_screen_min,
+                "call_count": signal.call_count,
+                "call_duration_min": signal.call_duration_min,
+                "first_unlock_hour": signal.first_unlock_hour,
+            },
+            on_conflict="elder_id,date",
+        ).execute()
         elder_uids.add(signal.elder_uid)
 
-    # Trigger ML pipeline for each elder in the background
     for elder_uid in elder_uids:
-        signal_count = len(
-            db.collection("elders").document(elder_uid)
-            .collection("signals").get()
+        resp = (
+            db.table("daily_signals")
+            .select("id", count="exact")
+            .eq("elder_id", elder_uid)
+            .execute()
         )
-        if signal_count >= settings.baseline_window_days:
+        if (resp.count or 0) >= settings.baseline_window_days:
             background_tasks.add_task(run_ml_for_elder, elder_uid)
 
     return {"status": "ok", "processed": len(request.signals)}
@@ -47,7 +56,7 @@ async def upload_signals(
 
 def run_ml_for_elder(elder_uid: str):
     try:
-        from .ml_pipeline import run_wellness_pipeline
+        from ..ml_pipeline import run_wellness_pipeline
         db = get_db()
         run_wellness_pipeline(elder_uid, db)
     except Exception as e:

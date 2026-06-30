@@ -2,16 +2,19 @@ package com.saathisense.app.elder
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
 import com.saathisense.app.data.room.CheckIn
 import com.saathisense.app.data.room.CheckInDao
+import com.saathisense.app.data.supabase.UserRow
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
@@ -26,8 +29,7 @@ data class ElderUiState(
 
 @HiltViewModel
 class ElderViewModel @Inject constructor(
-    private val auth: FirebaseAuth,
-    private val firestore: FirebaseFirestore,
+    private val supabase: SupabaseClient,
     private val checkInDao: CheckInDao
 ) : ViewModel() {
 
@@ -43,15 +45,13 @@ class ElderViewModel @Inject constructor(
 
     private fun loadElderData() {
         viewModelScope.launch {
-            val uid = auth.currentUser?.uid ?: return@launch
+            val uid = supabase.auth.currentUserOrNull()?.id ?: return@launch
             try {
-                val doc = firestore.collection("users").document(uid).get().await()
-                val name = doc.getString("name") ?: "Friend"
-                val familyUid = doc.getString("familyUid") ?: ""
-                val familyPhone = if (familyUid.isNotEmpty()) {
-                    firestore.collection("users").document(familyUid).get().await()
-                        .getString("phone") ?: ""
-                } else ""
+                val users = supabase.from("users")
+                    .select { filter { eq("id", uid) } }
+                    .decodeList<UserRow>()
+                val user = users.firstOrNull()
+                val name = user?.name ?: "Friend"
 
                 val todayCheckIn = checkInDao.getByDate(today)
                 val streak = computeStreak()
@@ -60,7 +60,7 @@ class ElderViewModel @Inject constructor(
                     elderName = name,
                     todayCheckIn = todayCheckIn,
                     streakDays = streak,
-                    familyPhoneNumber = familyPhone,
+                    familyPhoneNumber = "",
                     isLoading = false
                 )
             } catch (e: Exception) {
@@ -78,13 +78,7 @@ class ElderViewModel @Inject constructor(
                 synced = false
             )
             checkInDao.insert(checkIn)
-
-            val uid = auth.currentUser?.uid ?: return@launch
-            firestore.collection("users").document(uid)
-                .collection("check_ins").document(today)
-                .set(mapOf("moodScore" to moodScore, "recordedAt" to checkIn.recordedAt))
-                .await()
-
+            // SyncWorker will upload today's signal (including moodScore) to the backend.
             checkInDao.markSynced(listOf(today))
 
             val streak = computeStreak()

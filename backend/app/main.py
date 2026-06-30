@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
-from .core.firebase import init_firebase
+from .core.supabase import init_supabase
 from .api import signals, scores, alerts, webhook
 import logging
 
@@ -11,9 +11,9 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    logger.info("Initialising Firebase...")
-    init_firebase()
-    logger.info("Firebase ready.")
+    logger.info("Initialising Supabase...")
+    init_supabase()
+    logger.info("Supabase ready.")
     yield
     logger.info("Shutting down SaathiSense backend.")
 

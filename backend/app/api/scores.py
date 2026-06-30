@@ -1,6 +1,5 @@
 from fastapi import APIRouter, Header, HTTPException
-from ..core.firebase import get_db, verify_firebase_token
-from ..models.score import WellnessScore
+from ..core.supabase import get_db, verify_token
 
 router = APIRouter()
 
@@ -10,28 +9,28 @@ async def get_scores(
     elder_uid: str,
     authorization: str = Header(...)
 ):
-    try:
-        uid = verify_firebase_token(authorization)
-    except Exception:
-        raise HTTPException(status_code=401, detail="Invalid token")
+    uid = verify_token(authorization)  # raises 401 on failure
 
     db = get_db()
 
-    # Verify requester is a family member of this elder
-    family_doc = db.collection("users").document(uid).get()
-    if not family_doc.exists:
-        raise HTTPException(status_code=403, detail="Forbidden")
-    if family_doc.get("elderUid") != elder_uid and family_doc.get("role") != "FAMILY":
+    # Verify the requester is the family member linked to this elder.
+    user_resp = (
+        db.table("users")
+        .select("role,elder_id")
+        .eq("id", uid)
+        .maybe_single()
+        .execute()
+    )
+    user = user_resp.data
+    if not user or user.get("role") != "FAMILY" or user.get("elder_id") != elder_uid:
         raise HTTPException(status_code=403, detail="Forbidden")
 
-    scores_ref = db.collection("elders").document(elder_uid) \
-        .collection("wellness_scores") \
-        .order_by("date", direction="DESCENDING") \
+    resp = (
+        db.table("wellness_scores")
+        .select("*")
+        .eq("elder_id", elder_uid)
+        .order("date", desc=True)
         .limit(30)
-
-    scores = []
-    for doc in scores_ref.stream():
-        data = doc.to_dict()
-        scores.append(data)
-
-    return scores
+        .execute()
+    )
+    return resp.data

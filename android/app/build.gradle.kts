@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.kapt)
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.hilt)
     alias(libs.plugins.google.services)
 }
@@ -22,8 +23,14 @@ android {
             useSupportLibrary = true
         }
 
-        buildConfigField("String", "BACKEND_BASE_URL", "\"${project.findProperty("BACKEND_BASE_URL") ?: "https://localhost:8000"}\"")
-        buildConfigField("String", "WATI_WEBHOOK_SECRET", "\"${project.findProperty("WATI_WEBHOOK_SECRET") ?: ""}\"")
+        buildConfigField("String", "BACKEND_BASE_URL",
+            "\"${project.findProperty("BACKEND_BASE_URL") ?: "https://localhost:8000"}\"")
+        buildConfigField("String", "WATI_WEBHOOK_SECRET",
+            "\"${project.findProperty("WATI_WEBHOOK_SECRET") ?: ""}\"")
+        buildConfigField("String", "SUPABASE_URL",
+            "\"${project.findProperty("SUPABASE_URL") ?: ""}\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY",
+            "\"${project.findProperty("SUPABASE_ANON_KEY") ?: ""}\"")
     }
 
     buildTypes {
@@ -65,10 +72,16 @@ dependencies {
     implementation(libs.activity.compose)
     implementation(libs.navigation.compose)
 
+    // Firebase — FCM only; Auth and Firestore removed
     implementation(platform(libs.firebase.bom))
-    implementation(libs.firebase.auth)
-    implementation(libs.firebase.firestore)
     implementation(libs.firebase.messaging)
+
+    // Supabase — Auth, Postgrest, Realtime
+    implementation(platform(libs.supabase.bom))
+    implementation(libs.supabase.postgrest)
+    implementation(libs.supabase.auth)
+    implementation(libs.supabase.realtime)
+    implementation(libs.ktor.client.android)
 
     implementation(libs.work.runtime)
 

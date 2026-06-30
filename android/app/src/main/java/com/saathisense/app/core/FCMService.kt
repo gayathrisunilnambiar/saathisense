@@ -6,8 +6,6 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.saathisense.app.MainActivity
@@ -15,7 +13,6 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
 import javax.inject.Inject
 
 private const val CHANNEL_ALERT = "saathisense_alerts"
@@ -24,18 +21,11 @@ private const val CHANNEL_ALERT = "saathisense_alerts"
 class FCMService : FirebaseMessagingService() {
 
     @Inject
-    lateinit var auth: FirebaseAuth
-
-    @Inject
-    lateinit var firestore: FirebaseFirestore
+    lateinit var fcmTokenRepository: FcmTokenRepository
 
     override fun onNewToken(token: String) {
-        val uid = auth.currentUser?.uid ?: return
         CoroutineScope(Dispatchers.IO).launch {
-            firestore.collection("users").document(uid)
-                .collection("fcmTokens").document(token)
-                .set(mapOf("token" to token, "updatedAt" to System.currentTimeMillis()))
-                .await()
+            fcmTokenRepository.onTokenReceived(token)
         }
     }
 

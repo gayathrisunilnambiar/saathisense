@@ -12,11 +12,17 @@ import logging
 logger = logging.getLogger(__name__)
 
 
+def _wellness_label(prediction: int, confidence: float, threshold: float) -> str:
+    if prediction == 1:
+        return "good"
+    return "alert" if confidence >= threshold else "watch"
+
+
 def run_wellness_pipeline(elder_uid: str, db) -> WellnessScore:
     settings = get_settings()
 
     baseline_model = UserBaseline(elder_uid)
-    baseline_model.load_from_firestore(db)
+    baseline_model.load_from_supabase(db)
 
     if len(baseline_model.signals) < settings.baseline_window_days:
         remaining = settings.baseline_window_days - len(baseline_model.signals)
@@ -61,11 +67,25 @@ def run_wellness_pipeline(elder_uid: str, db) -> WellnessScore:
         status="scored"
     )
 
-    db.collection("elders").document(elder_uid) \
-        .collection("wellness_scores").document(score.date) \
-        .set(score.model_dump(mode="json"))
+    db.table("wellness_scores").upsert(
+        {
+            "elder_id": score.elder_uid,
+            "date": score.date,
+            "prediction": score.prediction,
+            "confidence": score.confidence,
+            "label": _wellness_label(
+                score.prediction, score.confidence, settings.alert_confidence_threshold
+            ),
+            "delta_vector": score.delta_vector,
+            "top_signal": score.top_signal or "",
+            "consecutive_anomalous_days": 0,
+        },
+        on_conflict="elder_id,date",
+    ).execute()
 
     check_and_trigger_alert(elder_uid, score, db)
-    logger.info(f"Wellness scored for {elder_uid}: prediction={prediction}, confidence={confidence:.2f}")
+    logger.info(
+        f"Wellness scored for {elder_uid}: prediction={prediction}, confidence={confidence:.2f}"
+    )
 
     return score

@@ -13,14 +13,24 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
+import com.saathisense.app.core.FcmTokenRepository
+import com.saathisense.app.data.supabase.FamilyLinkRow
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.postgrest.from
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import java.time.Instant
 import javax.inject.Inject
 
 sealed class JoinUiState {
@@ -32,8 +42,8 @@ sealed class JoinUiState {
 
 @HiltViewModel
 class ElderJoinViewModel @Inject constructor(
-    private val auth: FirebaseAuth,
-    private val firestore: FirebaseFirestore
+    private val supabase: SupabaseClient,
+    private val fcmTokenRepository: FcmTokenRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<JoinUiState>(JoinUiState.Idle)
@@ -43,41 +53,72 @@ class ElderJoinViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.value = JoinUiState.Loading
             try {
-                val linkDoc = firestore.collection("family_links").document(code).get().await()
-                if (!linkDoc.exists() || linkDoc.getBoolean("used") == true) {
-                    _uiState.value = JoinUiState.Error("Invalid or already used code. Please check with your family member.")
+                // 1. Validate the join code.
+                val links = supabase.from("family_links")
+                    .select { filter { eq("code", code) } }
+                    .decodeList<FamilyLinkRow>()
+                val link = links.firstOrNull()
+
+                if (link == null || link.used) {
+                    _uiState.value = JoinUiState.Error(
+                        "Invalid or already used code. Please check with your family member."
+                    )
                     return@launch
                 }
 
-                val familyUid = linkDoc.getString("familyUid") ?: throw Exception("Invalid link data")
-                val elderName = linkDoc.getString("elderName") ?: "Elder"
-                @Suppress("UNCHECKED_CAST")
-                val elderProfile = linkDoc.get("elderProfile") as? Map<String, Any> ?: emptyMap()
+                val expiresAt = runCatching { Instant.parse(link.expiresAt) }.getOrNull()
+                if (expiresAt != null && Instant.now().isAfter(expiresAt)) {
+                    _uiState.value = JoinUiState.Error("This code has expired. Ask your family member for a new one.")
+                    return@launch
+                }
 
-                val result = auth.signInAnonymously().await()
-                val elderUid = result.user?.uid ?: throw Exception("Auth failed")
+                // 2. Sign in anonymously.
+                supabase.auth.signInAnonymously()
+                val elderUid = supabase.auth.currentUserOrNull()?.id
+                    ?: throw Exception("Anonymous sign-in failed")
 
-                val batch = firestore.batch()
-                batch.set(
-                    firestore.collection("users").document(elderUid),
-                    mapOf(
-                        "role" to "ELDER",
-                        "familyUid" to familyUid,
-                        "name" to elderName,
-                        "profile" to elderProfile,
-                        "joinedAt" to System.currentTimeMillis()
-                    )
-                )
-                batch.update(
-                    firestore.collection("users").document(familyUid),
-                    "elderUid", elderUid
-                )
-                batch.update(
-                    firestore.collection("family_links").document(code),
-                    "used", true
-                )
-                batch.commit().await()
+                // 3. Create the elder's user record.
+                supabase.from("users").insert(buildJsonObject {
+                    put("id", elderUid)
+                    put("role", "ELDER")
+                    put("name", link.elderName)
+                    put("family_id", link.familyId)
+                })
 
+                // 4. Insert elder profile from the stored JSON blob.
+                val p = link.elderProfile
+                if (p != null) {
+                    supabase.from("elder_profiles").insert(buildJsonObject {
+                        put("elder_id", elderUid)
+                        p["age"]?.jsonPrimitive?.intOrNull?.let { put("age", it) }
+                        p["neighbourhood"]?.jsonPrimitive?.contentOrNull?.let { put("neighbourhood", it) }
+                        p["mobilityLevel"]?.jsonPrimitive?.contentOrNull?.let { put("mobility_level", it) }
+                        p["preferredWakeHour"]?.jsonPrimitive?.intOrNull?.let { put("preferred_wake_hour", it) }
+                        p["preferredWakeMinute"]?.jsonPrimitive?.intOrNull?.let { put("preferred_wake_minute", it) }
+                        p["phone"]?.jsonPrimitive?.contentOrNull?.let { put("whatsapp_phone", it) }
+                        val langs = p["languages"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList()
+                        putJsonArray("languages") { langs.forEach { add(it) } }
+                        val interests = p["interests"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList()
+                        putJsonArray("interests") { interests.forEach { add(it) } }
+                    })
+                }
+
+                // 5. Link the family user to this elder and mark the code as used.
+                supabase.from("users").update(buildJsonObject {
+                    put("elder_id", elderUid)
+                }) {
+                    filter { eq("id", link.familyId) }
+                }
+
+                supabase.from("family_links").update(buildJsonObject {
+                    put("used", true)
+                    put("used_at", Instant.now().toString())
+                    put("elder_id", elderUid)
+                }) {
+                    filter { eq("code", code) }
+                }
+
+                fcmTokenRepository.flushPendingToken()
                 _uiState.value = JoinUiState.Success
             } catch (e: Exception) {
                 _uiState.value = JoinUiState.Error(e.message ?: "Failed to join. Please try again.")
@@ -143,7 +184,9 @@ fun ElderJoinScreen(
         Button(
             onClick = { viewModel.joinWithCode(code) },
             enabled = code.length == 6 && uiState !is JoinUiState.Loading,
-            modifier = Modifier.fillMaxWidth().height(64.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(64.dp)
         ) {
             if (uiState is JoinUiState.Loading) {
                 CircularProgressIndicator(modifier = Modifier.size(28.dp))

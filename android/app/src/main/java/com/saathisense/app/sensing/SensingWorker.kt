@@ -7,12 +7,13 @@ import android.database.Cursor
 import android.provider.CallLog
 import androidx.hilt.work.HiltWorker
 import androidx.work.*
-import com.google.firebase.auth.FirebaseAuth
 import com.saathisense.app.data.room.CheckInDao
 import com.saathisense.app.data.room.DailySignal
 import com.saathisense.app.data.room.DailySignalDao
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -36,11 +37,11 @@ class SensingWorker @AssistedInject constructor(
     @Assisted params: WorkerParameters,
     private val checkInDao: CheckInDao,
     private val dailySignalDao: DailySignalDao,
-    private val auth: FirebaseAuth
+    private val supabase: SupabaseClient
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val uid = auth.currentUser?.uid ?: return Result.failure()
+        val uid = supabase.auth.currentUserOrNull()?.id ?: return Result.failure()
         val today = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
 
         val screenTime = collectScreenTime()
