@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.saathisense.app.elder.scheduleCheckInAlarmIfElder
+import com.saathisense.app.sensing.GdsDeliveryWorker
 import com.saathisense.app.sensing.SensingWorker
 
 class BootReceiver : BroadcastReceiver() {
@@ -22,6 +23,7 @@ fun scheduleCheckInAlarmIfElder(context: Context) {
     val prefs = context.getSharedPreferences("saathisense_prefs", Context.MODE_PRIVATE)
     val isElder = prefs.getBoolean("is_elder", false)
     if (isElder) {
+        GdsDeliveryWorker.scheduleWeeklyJob(context)
         val intent = Intent(context, com.saathisense.app.elder.CheckInNotificationReceiver::class.java)
         val pi = android.app.PendingIntent.getBroadcast(
             context, 0, intent,

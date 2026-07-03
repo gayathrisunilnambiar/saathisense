@@ -71,5 +71,15 @@
             android:name=".elder.CheckInNotificationReceiver"
             android:exported="false" />
 
+        <!-- GDS-3 Yes/No answer and dismiss receiver -->
+        <receiver
+            android:name=".sensing.GdsAnswerReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.saathisense.app.GDS_ANSWER" />
+                <action android:name="com.saathisense.app.GDS_DISMISSED" />
+            </intent-filter>
+        </receiver>
+
     </application>
 </manifest>

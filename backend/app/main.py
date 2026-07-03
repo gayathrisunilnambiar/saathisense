@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 from .core.supabase import init_supabase
-from .api import signals, scores, alerts, webhook
+from .api import signals, scores, alerts
 import logging
 
 logging.basicConfig(level=logging.INFO)
@@ -36,7 +36,6 @@ app.add_middleware(
 app.include_router(signals.router)
 app.include_router(scores.router)
 app.include_router(alerts.router)
-app.include_router(webhook.router)
 
 
 @app.get("/health")

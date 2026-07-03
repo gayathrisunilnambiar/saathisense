@@ -1,6 +1,10 @@
 package com.saathisense.app.sensing
 
 import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.hilt.work.HiltWorker
 import androidx.work.*
 import com.saathisense.app.data.api.SaathiSenseApi
@@ -16,6 +20,7 @@ class SyncWorker @AssistedInject constructor(
     @Assisted params: WorkerParameters,
     private val dailySignalDao: DailySignalDao,
     private val api: SaathiSenseApi,
+    private val dataStore: DataStore<Preferences>,
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
@@ -29,9 +34,14 @@ class SyncWorker @AssistedInject constructor(
             )
 
             dailySignalDao.markSynced(unsynced.map { it.date })
+            dataStore.edit { it[KEY_LAST_SYNC_TS] = System.currentTimeMillis() }
             Result.success()
         } catch (e: Exception) {
             Result.retry()
         }
+    }
+
+    companion object {
+        val KEY_LAST_SYNC_TS = longPreferencesKey("last_sync_timestamp")
     }
 }

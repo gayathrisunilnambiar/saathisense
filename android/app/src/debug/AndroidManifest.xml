@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Debug manifest override.
+  Merged on top of src/main/AndroidManifest.xml in debug builds only.
+
+  GdsAnswerReceiver must be exported in debug builds so that adb shell
+  am broadcast can reach it on API 34+ devices during manual testing.
+  The release manifest keeps android:exported="false" for security.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <receiver
+            android:name=".sensing.GdsAnswerReceiver"
+            android:exported="true" />
+    </application>
+
+</manifest>

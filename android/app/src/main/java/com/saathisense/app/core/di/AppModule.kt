@@ -42,6 +42,8 @@ object AppModule {
     @Singleton
     fun provideAppDatabase(@ApplicationContext context: Context): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, "saathisense.db")
+            // TODO before pilot: replace with addMigrations(MIGRATION_1_2) to preserve
+            // any development test data collected on schema version 1.
             .fallbackToDestructiveMigration()
             .build()
 
@@ -52,6 +54,10 @@ object AppModule {
     @Provides
     @Singleton
     fun provideDailySignalDao(db: AppDatabase) = db.dailySignalDao()
+
+    @Provides
+    @Singleton
+    fun provideGdsResponseDao(db: AppDatabase) = db.gdsResponseDao()
 
     @Provides
     @Singleton

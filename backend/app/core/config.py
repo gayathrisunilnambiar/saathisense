@@ -10,9 +10,6 @@ class Settings(BaseSettings):
     # Firebase — kept only for FCM HTTP v1 API
     firebase_service_account_path: str = "./firebase-service-account.json"
     firebase_project_id: str = ""
-    # WATI
-    wati_api_token: str = ""
-    wati_phone_number_id: str = ""
     # ML / alert tuning
     alert_confidence_threshold: float = 0.9
     anomaly_contamination: float = 0.1
